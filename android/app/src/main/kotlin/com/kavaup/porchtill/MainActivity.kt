@@ -1,4 +1,4 @@
-package com.example.porchtill_app
+package com.kavaup.porchtill
 
 import io.flutter.embedding.android.FlutterActivity
 
