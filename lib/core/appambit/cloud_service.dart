@@ -35,10 +35,26 @@ class AppAmbitCloudService implements CloudService {
     return mine;
   }
 
+  /// On a fresh install the SDK may not have its consumer token yet, and the first call fails with
+  /// "Consumer token unavailable" before anything is sent (reproduced on the Android emulator,
+  /// 2026-11-25). Nothing reached the cloud, so trying again is safe even for Sold.
+  static bool _noTokenYet(CloudCodeError e) => e.message.contains('Consumer token unavailable');
+
+  Future<CloudCodeResponse> _send(String function, Map<String, dynamic> body) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await CloudCode.call(function, body: body, timeout: const Duration(seconds: 20)).future;
+      } on CloudCodeError catch (e) {
+        if (!_noTokenYet(e) || attempt == 4) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
+      }
+    }
+  }
+
   Future<Map<String, dynamic>> _call(String function, Map<String, dynamic> body) async {
     final CloudCodeResponse response;
     try {
-      response = await CloudCode.call(function, body: body, timeout: const Duration(seconds: 20)).future;
+      response = await _send(function, body);
     } on CloudCodeError catch (e) {
       if (kDebugMode) debugPrint('Cloud Code $function failed: ${e.code} — ${e.message}');
       throw AppFailure(_networkCodes.contains(e.code) ? FailureKind.noConnection : FailureKind.unexpected, e);
